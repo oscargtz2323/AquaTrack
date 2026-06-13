@@ -1,0 +1,835 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AquaTrack — Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-deep:    #0d1b2a;
+      --bg-mid:     #112240;
+      --bg-card:    #1a2f4a;
+      --bg-input:   #0f1f33;
+      --accent:     #00d4aa;
+      --accent-dim: #009e7e;
+      --warn:       #f0a500;
+      --danger:     #e05260;
+      --text-pri:   #ccd6f6;
+      --text-sec:   #8892b0;
+      --border:     #1e3a5f;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg-deep);
+      color: var(--text-pri);
+      height: 100vh;
+      display: flex;
+      overflow: hidden;
+    }
+
+    /* ── Sidebar ── */
+    aside {
+      width: 220px; min-width: 220px;
+      background: var(--bg-mid);
+      border-right: 1px solid var(--border);
+      display: flex; flex-direction: column;
+    }
+    .logo { padding: 24px 20px 20px; border-bottom: 1px solid var(--border); }
+    .logo-icon {
+      width: 36px; height: 36px; background: var(--accent);
+      border-radius: 10px; display: flex; align-items: center; justify-content: center;
+      margin-bottom: 10px;
+    }
+    .logo-icon svg { width: 20px; height: 20px; }
+    .logo h1 { font-size: 15px; font-weight: 600; color: var(--text-pri); letter-spacing: .04em; }
+    .logo p  { font-size: 11px; color: var(--text-sec); margin-top: 2px; }
+
+    nav { padding: 16px 12px; flex: 1; }
+    nav p.nav-label {
+      font-size: 10px; font-weight: 600; letter-spacing: .08em;
+      color: var(--text-sec); text-transform: uppercase;
+      padding: 0 8px; margin-bottom: 6px;
+    }
+    .nav-link {
+      display: flex; align-items: center; gap: 10px;
+      padding: 9px 10px; border-radius: 8px;
+      font-size: 13px; font-weight: 500; color: var(--text-sec);
+      cursor: pointer; transition: background .15s, color .15s;
+      margin-bottom: 2px; text-decoration: none; user-select: none;
+    }
+    .nav-link:hover { background: var(--bg-card); color: var(--text-pri); }
+    .nav-link.active { background: rgba(0,212,170,.12); color: var(--accent); }
+    .nav-link svg { width: 16px; height: 16px; flex-shrink: 0; }
+
+    .sidebar-footer {
+      padding: 16px 20px; border-top: 1px solid var(--border);
+      font-size: 11px; color: var(--text-sec); line-height: 1.5;
+    }
+    .status-dot {
+      display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+      background: var(--accent); margin-right: 5px;
+      animation: pulse-dot 2.5s ease-in-out infinite;
+    }
+    .status-dot.err { background: var(--danger); animation: none; }
+    @keyframes pulse-dot { 0%,100% { opacity:1; } 50% { opacity:.3; } }
+
+    /* ── Config modal ── */
+    .config-overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,.7);
+      display: flex; align-items: center; justify-content: center;
+      z-index: 999;
+    }
+    .config-box {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: 16px; padding: 28px 32px; width: 480px; max-width: 95vw;
+    }
+    .config-box h2 { font-size: 16px; font-weight: 600; margin-bottom: 6px; }
+    .config-box p  { font-size: 12px; color: var(--text-sec); margin-bottom: 20px; line-height: 1.6; }
+    .config-field { margin-bottom: 14px; }
+    .config-field label { display: block; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--text-sec); margin-bottom: 5px; }
+    .config-field input {
+      width: 100%; background: var(--bg-input); border: 1px solid var(--border);
+      border-radius: 8px; padding: 10px 12px; font-size: 13px; color: var(--text-pri);
+      font-family: 'JetBrains Mono', monospace; outline: none;
+      transition: border-color .15s;
+    }
+    .config-field input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(0,212,170,.1); }
+    .config-hint { font-size: 11px; color: var(--text-sec); margin-top: 5px; }
+    .config-hint a { color: var(--accent); text-decoration: none; }
+    .config-actions { display: flex; gap: 10px; margin-top: 20px; }
+    .btn-connect {
+      flex: 1; background: var(--accent); color: #0a1628;
+      border: none; border-radius: 8px; padding: 11px;
+      font-size: 13px; font-weight: 700; cursor: pointer;
+      font-family: 'Inter', sans-serif; transition: background .15s;
+    }
+    .btn-connect:hover { background: var(--accent-dim); color: #fff; }
+    .btn-connect:disabled { opacity: .5; cursor: not-allowed; }
+
+    /* ── Main ── */
+    main { flex: 1; overflow-y: auto; padding: 28px 32px; display: flex; flex-direction: column; gap: 28px; }
+
+    /* ── Header ── */
+    .page-header { display: flex; align-items: center; justify-content: space-between; }
+    .page-header h2 { font-size: 20px; font-weight: 600; }
+    .page-header span { font-size: 13px; color: var(--text-sec); }
+    .btn-primary {
+      background: var(--accent); color: #0d1b2a;
+      border: none; border-radius: 8px; padding: 9px 18px;
+      font-size: 13px; font-weight: 600; cursor: pointer;
+      font-family: 'Inter', sans-serif; transition: background .15s;
+    }
+    .btn-primary:hover { background: var(--accent-dim); color: #fff; }
+
+    /* ── Metrics ── */
+    .metrics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; }
+    .metric-card {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: 14px; padding: 18px 20px;
+      position: relative; overflow: hidden; transition: transform .2s;
+    }
+    .metric-card:hover { transform: translateY(-2px); }
+    .metric-card::before {
+      content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px;
+      background: var(--accent); border-radius: 14px 14px 0 0;
+    }
+    .metric-card.warn::before  { background: var(--warn); }
+    .metric-card.danger::before { background: var(--danger); }
+    .metric-label {
+      font-size: 11px; font-weight: 600; letter-spacing: .06em;
+      text-transform: uppercase; color: var(--text-sec); margin-bottom: 10px;
+      display: flex; align-items: center; gap: 6px;
+    }
+    .metric-label svg { width: 14px; height: 14px; }
+    .metric-value {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 32px; font-weight: 600; color: var(--text-pri); line-height: 1;
+    }
+    .metric-value .unit { font-size: 14px; font-weight: 400; color: var(--text-sec); margin-left: 4px; }
+    .metric-status {
+      margin-top: 10px; font-size: 11px; border-radius: 6px;
+      padding: 4px 8px; display: inline-block;
+    }
+    .status-ok   { background: rgba(0,212,170,.12); color: var(--accent); }
+    .status-warn { background: rgba(240,165,0,.12);  color: var(--warn); }
+    .status-bad  { background: rgba(224,82,96,.14);  color: var(--danger); }
+    .metric-sparkline { margin-top: 14px; height: 32px; display: flex; align-items: flex-end; gap: 4px; }
+    .spark-bar { flex: 1; border-radius: 3px 3px 0 0; background: rgba(0,212,170,.2); transition: background .2s; }
+    .spark-bar.hi { background: rgba(0,212,170,.55); }
+    .spark-bar.warn-bar { background: rgba(240,165,0,.45); }
+
+    /* ── Alert Banner ── */
+    .alert-banner {
+      background: rgba(224,82,96,.1); border: 1px solid rgba(224,82,96,.3);
+      border-left: 3px solid var(--danger); border-radius: 10px;
+      padding: 12px 16px; font-size: 13px; color: var(--danger);
+      display: flex; align-items: center; gap: 10px;
+    }
+    .alert-banner svg { width: 16px; height: 16px; flex-shrink: 0; }
+    .alert-banner.hidden { display: none; }
+
+    /* ── Bottom Grid ── */
+    .bottom-grid { display: grid; grid-template-columns: 1fr 380px; gap: 20px; align-items: start; }
+
+    /* ── Panel ── */
+    .panel { background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
+    .panel-header {
+      padding: 16px 20px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .panel-header h3 { font-size: 14px; font-weight: 600; }
+    .badge {
+      background: rgba(0,212,170,.12); color: var(--accent);
+      font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 20px;
+    }
+
+    table { width: 100%; border-collapse: collapse; }
+    thead th {
+      padding: 10px 20px; font-size: 10px; font-weight: 600;
+      letter-spacing: .06em; text-transform: uppercase; color: var(--text-sec);
+      text-align: left; background: var(--bg-mid); border-bottom: 1px solid var(--border);
+    }
+    tbody tr { border-bottom: 1px solid rgba(30,58,95,.5); transition: background .15s; }
+    tbody tr:last-child { border-bottom: none; }
+    tbody tr:hover { background: rgba(0,212,170,.04); }
+    tbody td { padding: 13px 20px; font-size: 13px; }
+    .tipo-pill { font-size: 11px; font-weight: 600; padding: 3px 10px; border-radius: 20px; }
+    .tropical { background: rgba(0,212,170,.12); color: var(--accent); }
+    .fria     { background: rgba(100,180,255,.12); color: #64b4ff; }
+    .marina   { background: rgba(120,100,240,.12); color: #9b8df5; }
+    .salobre  { background: rgba(240,165,0,.12); color: var(--warn); }
+
+    /* ── Tabla vacía / cargando ── */
+    .table-empty {
+      padding: 32px 20px; text-align: center;
+      font-size: 13px; color: var(--text-sec);
+    }
+    .spinner {
+      display: inline-block; width: 18px; height: 18px;
+      border: 2px solid var(--border); border-top-color: var(--accent);
+      border-radius: 50%; animation: spin .7s linear infinite;
+      vertical-align: middle; margin-right: 8px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Form ── */
+    .form-body { padding: 20px; display: flex; flex-direction: column; gap: 16px; }
+    .field label {
+      display: block; font-size: 11px; font-weight: 600; letter-spacing: .05em;
+      text-transform: uppercase; color: var(--text-sec); margin-bottom: 6px;
+    }
+    .field input, .field textarea, .field select {
+      width: 100%; background: var(--bg-input); border: 1px solid var(--border);
+      border-radius: 8px; padding: 10px 12px; font-size: 13px; color: var(--text-pri);
+      font-family: 'Inter', sans-serif; outline: none; transition: border-color .15s;
+    }
+    .field input:focus, .field textarea:focus {
+      border-color: var(--accent); box-shadow: 0 0 0 3px rgba(0,212,170,.1);
+    }
+    .field input::placeholder, .field textarea::placeholder { color: var(--text-sec); }
+    .field textarea { resize: vertical; min-height: 72px; }
+    .range-val {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 20px; font-weight: 600;
+      color: var(--accent); text-align: center; margin-bottom: 6px;
+    }
+    .range-wrap input[type=range] { width: 100%; padding: 0; accent-color: var(--accent); cursor: pointer; }
+    .range-labels { display: flex; justify-content: space-between; font-size: 10px; color: var(--text-sec); margin-top: 4px; }
+
+    .btn-submit {
+      width: 100%; background: var(--accent); color: #0a1628;
+      border: none; border-radius: 8px; padding: 12px;
+      font-size: 14px; font-weight: 700; cursor: pointer;
+      font-family: 'Inter', sans-serif; transition: background .15s, transform .1s;
+    }
+    .btn-submit:hover  { background: var(--accent-dim); color: #fff; }
+    .btn-submit:active { transform: scale(.98); }
+    .btn-submit:disabled { opacity: .5; cursor: not-allowed; transform: none; }
+
+    .form-msg {
+      border-radius: 8px; padding: 10px 14px;
+      font-size: 13px; display: none; align-items: center; gap: 8px;
+    }
+    .form-msg.show { display: flex; }
+    .form-msg.ok  { background: rgba(0,212,170,.1);  border: 1px solid rgba(0,212,170,.3); color: var(--accent); }
+    .form-msg.err { background: rgba(224,82,96,.1);  border: 1px solid rgba(224,82,96,.3); color: var(--danger); }
+    .form-msg svg { width: 16px; height: 16px; flex-shrink: 0; }
+
+    /* ── Scrollbar ── */
+    ::-webkit-scrollbar { width: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+  </style>
+</head>
+<body>
+
+<!-- ════════════ MODAL DE CONFIGURACIÓN ════════════ -->
+<div class="config-overlay" id="config-overlay">
+  <div class="config-box">
+    <h2>🔧 Configurar conexión a Supabase</h2>
+    <p>
+      Ingresa las credenciales de tu proyecto. Las encontrarás en<br>
+      <strong>Project Settings → API</strong> dentro de tu dashboard de Supabase.
+      Estos datos se guardan solo en tu navegador (localStorage).
+    </p>
+    <div class="config-field">
+      <label>Project URL</label>
+      <input type="text" id="cfg-url" placeholder="https://xxxxxxxxxxxx.supabase.co" />
+      <div class="config-hint">Ejemplo: <code>https://abcdefghij.supabase.co</code></div>
+    </div>
+    <div class="config-field">
+      <label>Anon / Public Key</label>
+      <input type="text" id="cfg-key" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." />
+      <div class="config-hint">
+        Clave pública (<code>anon key</code>). No uses la <code>service_role</code> aquí.
+        <br><a href="https://supabase.com/dashboard" target="_blank">→ Ir a Supabase</a>
+      </div>
+    </div>
+    <div class="config-actions">
+      <button class="btn-connect" id="btn-connect" onclick="conectar()">Conectar</button>
+    </div>
+    <div class="form-msg" id="cfg-msg" style="margin-top:12px;">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+      </svg>
+      <span id="cfg-msg-text"></span>
+    </div>
+  </div>
+</div>
+
+<!-- ════════════ SIDEBAR ════════════ -->
+<aside>
+  <div class="logo">
+    <div class="logo-icon">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#0a1628" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 12c0-4 3-8 9-8s9 4 9 8"/>
+        <path d="M3 12c0 2.5 2 5 5 6.5M21 12c0 2.5-2 5-5 6.5"/>
+        <circle cx="12" cy="14" r="3"/>
+        <path d="M12 4v3M7 6l2 2M17 6l-2 2"/>
+      </svg>
+    </div>
+    <h1>AquaTrack</h1>
+    <p>80 L · Tropical</p>
+  </div>
+
+  <nav>
+    <p class="nav-label">Menú</p>
+    <a class="nav-link active" onclick="navClick(this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/>
+        <rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/>
+      </svg>
+      Dashboard
+    </a>
+    <a class="nav-link" onclick="navClick(this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 2C6 2 3 7 3 12c0 3 1.5 5.5 4 7l5-3 5 3c2.5-1.5 4-4 4-7 0-5-3-10-9-10z"/>
+        <path d="M9 12c0-1.5.5-3 3-3s3 1.5 3 3"/>
+      </svg>
+      Especies
+    </a>
+    <a class="nav-link" onclick="navClick(this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+      </svg>
+      Mediciones
+    </a>
+    <a class="nav-link" onclick="abrirConfig()" style="margin-top:8px;">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="3"/>
+        <path d="M19.07 4.93A10 10 0 0 0 4.93 19.07M19.07 19.07A10 10 0 0 0 4.93 4.93"/>
+      </svg>
+      Configuración
+    </a>
+  </nav>
+
+  <div class="sidebar-footer">
+    <span class="status-dot" id="conn-dot"></span>
+    <span id="conn-label">Conectando…</span>
+  </div>
+</aside>
+
+
+<!-- ════════════ MAIN ════════════ -->
+<main>
+
+  <div class="page-header">
+    <div>
+      <h2>Dashboard</h2>
+      <span id="fecha-actual"></span>
+    </div>
+    <button class="btn-primary" onclick="scrollToForm()">+ Nueva medición</button>
+  </div>
+
+  <!-- Alert Banner -->
+  <div class="alert-banner hidden" id="alert-banner">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/>
+      <line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+    </svg>
+    <span id="alert-text"></span>
+  </div>
+
+  <!-- Metric Cards -->
+  <div class="metrics-grid">
+    <div class="metric-card" id="card-temp">
+      <div class="metric-label">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M14 14.76V3.5a2.5 2.5 0 00-5 0v11.26a4.5 4.5 0 105 0z"/>
+        </svg>
+        Temperatura
+      </div>
+      <div class="metric-value" id="val-temp">—<span class="unit">°C</span></div>
+      <div class="metric-status status-ok" id="status-temp">Cargando…</div>
+      <div class="metric-sparkline" id="spark-temp"></div>
+    </div>
+
+    <div class="metric-card" id="card-ph">
+      <div class="metric-label">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"/>
+          <path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/>
+        </svg>
+        Nivel de pH
+      </div>
+      <div class="metric-value" id="val-ph">—<span class="unit">pH</span></div>
+      <div class="metric-status status-ok" id="status-ph">Cargando…</div>
+      <div class="metric-sparkline" id="spark-ph"></div>
+    </div>
+
+    <div class="metric-card">
+      <div class="metric-label">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/>
+          <path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/>
+        </svg>
+        Total Habitantes
+      </div>
+      <div class="metric-value" id="val-habitantes">—<span class="unit">peces</span></div>
+      <div class="metric-status status-ok" id="status-hab">Cargando…</div>
+    </div>
+
+    <div class="metric-card">
+      <div class="metric-label">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+        </svg>
+        Última Medición
+      </div>
+      <div class="metric-value" style="font-size:16px; margin-top:6px;" id="val-ultima">—</div>
+      <div class="metric-status status-ok" id="status-ultima">Cargando…</div>
+    </div>
+  </div>
+
+  <!-- Bottom Grid -->
+  <div class="bottom-grid">
+
+    <!-- Tabla de especies -->
+    <div class="panel">
+      <div class="panel-header">
+        <h3>Inventario de Habitantes</h3>
+        <span class="badge" id="badge-especies">—</span>
+      </div>
+      <div id="tabla-wrap">
+        <div class="table-empty"><span class="spinner"></span>Cargando especies…</div>
+      </div>
+    </div>
+
+    <!-- Formulario -->
+    <div class="panel" id="form-panel">
+      <div class="panel-header">
+        <h3>Registrar Medición</h3>
+        <span style="font-size:11px; color:var(--text-sec);">pH 6.8–7.6 · 24–27 °C</span>
+      </div>
+      <div class="form-body">
+
+        <div class="field">
+          <label>Temperatura (°C)</label>
+          <div class="range-val" id="disp-temp">25.0 °C</div>
+          <div class="range-wrap">
+            <input type="range" id="input-temp" min="18" max="35" step="0.5" value="25"
+              oninput="updateTemp(this.value)" />
+          </div>
+          <div class="range-labels"><span>18 °C</span><span>35 °C</span></div>
+        </div>
+
+        <div class="field">
+          <label>Nivel de pH</label>
+          <div class="range-val" id="disp-ph">7.20</div>
+          <div class="range-wrap">
+            <input type="range" id="input-ph" min="5" max="9" step="0.1" value="7.2"
+              oninput="updatePh(this.value)" />
+          </div>
+          <div class="range-labels"><span>5.0 (ácido)</span><span>9.0 (básico)</span></div>
+        </div>
+
+        <div class="field">
+          <label>Notas</label>
+          <textarea id="input-notas" placeholder="Ej: Cambio parcial de agua, se agregó acondicionador…"></textarea>
+        </div>
+
+        <div class="form-msg" id="form-msg">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="20 6 9 17 4 12"/>
+          </svg>
+          <span id="form-msg-text"></span>
+        </div>
+
+        <button class="btn-submit" id="btn-submit" onclick="guardarMedicion()">
+          Guardar Medición
+        </button>
+
+      </div>
+    </div>
+
+  </div>
+</main>
+
+
+<script>
+/* ═══════════════════════════════════════════════
+   SUPABASE — configuración
+   ═══════════════════════════════════════════════ */
+const { createClient } = supabase;
+let db = null;
+
+/* Lee credenciales guardadas en localStorage */
+function cargarConfig() {
+  return {
+    url: localStorage.getItem('aqt_url') || '',
+    key: localStorage.getItem('aqt_key') || ''
+  };
+}
+
+function guardarConfig(url, key) {
+  localStorage.setItem('aqt_url', url);
+  localStorage.setItem('aqt_key', key);
+}
+
+async function conectar() {
+  const url = document.getElementById('cfg-url').value.trim();
+  const key = document.getElementById('cfg-key').value.trim();
+  const btn = document.getElementById('btn-connect');
+  const msg = document.getElementById('cfg-msg');
+  const msgTxt = document.getElementById('cfg-msg-text');
+
+  if (!url || !key) {
+    mostrarCfgMsg('err', 'Completa los dos campos antes de continuar.');
+    return;
+  }
+  if (!url.startsWith('https://')) {
+    mostrarCfgMsg('err', 'La URL debe empezar con https://');
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = 'Conectando…';
+
+  try {
+    db = createClient(url, key);
+    /* Prueba rápida: consultar una fila de mediciones */
+    const { error } = await db.from('mediciones').select('id').limit(1);
+    if (error) throw error;
+
+    guardarConfig(url, key);
+    setConexion(true);
+    document.getElementById('config-overlay').style.display = 'none';
+    cargarDatos();
+  } catch (e) {
+    db = null;
+    mostrarCfgMsg('err', 'Error al conectar: ' + (e.message || 'Verifica URL y clave.'));
+    btn.disabled = false;
+    btn.textContent = 'Conectar';
+  }
+}
+
+function mostrarCfgMsg(tipo, texto) {
+  const el = document.getElementById('cfg-msg');
+  el.className = 'form-msg show ' + tipo;
+  document.getElementById('cfg-msg-text').textContent = texto;
+}
+
+function setConexion(ok) {
+  const dot   = document.getElementById('conn-dot');
+  const label = document.getElementById('conn-label');
+  if (ok) {
+    dot.classList.remove('err');
+    label.textContent = 'Conectado a Supabase';
+  } else {
+    dot.classList.add('err');
+    label.textContent = 'Sin conexión';
+  }
+}
+
+function abrirConfig() {
+  const cfg = cargarConfig();
+  document.getElementById('cfg-url').value = cfg.url;
+  document.getElementById('cfg-key').value = cfg.key;
+  document.getElementById('config-overlay').style.display = 'flex';
+}
+
+/* ═══════════════════════════════════════════════
+   CARGA DE DATOS
+   ═══════════════════════════════════════════════ */
+let histTemp = [];
+let histPh   = [];
+
+async function cargarDatos() {
+  await Promise.all([cargarEspecies(), cargarMediciones()]);
+}
+
+async function cargarEspecies() {
+  const wrap = document.getElementById('tabla-wrap');
+  if (!db) { wrap.innerHTML = '<div class="table-empty">Sin conexión a Supabase.</div>'; return; }
+
+  wrap.innerHTML = '<div class="table-empty"><span class="spinner"></span>Cargando…</div>';
+
+  const { data, error } = await db
+    .from('especies')
+    .select('*')
+    .order('id');
+
+  if (error) {
+    wrap.innerHTML = `<div class="table-empty" style="color:var(--danger)">Error: ${error.message}</div>`;
+    return;
+  }
+
+  const totalHab = data.reduce((acc, e) => acc + e.cantidad, 0);
+  document.getElementById('val-habitantes').innerHTML =
+    totalHab + '<span class="unit">peces</span>';
+  document.getElementById('status-hab').textContent =
+    data.length + ' especie' + (data.length !== 1 ? 's' : '') + ' registrada' + (data.length !== 1 ? 's' : '');
+  document.getElementById('badge-especies').textContent =
+    data.length + ' especie' + (data.length !== 1 ? 's' : '');
+
+  if (data.length === 0) {
+    wrap.innerHTML = '<div class="table-empty">No hay especies registradas todavía.</div>';
+    return;
+  }
+
+  const filas = data.map(e => {
+    const tipo  = e.tipo_agua ? e.tipo_agua.toLowerCase() : 'tropical';
+    const clsPill = tipo === 'fría' || tipo === 'fria' ? 'fria'
+                  : tipo === 'marina' ? 'marina'
+                  : tipo === 'salobre' ? 'salobre'
+                  : 'tropical';
+    return `
+      <tr>
+        <td style="font-weight:500;">${esc(e.nombre)}</td>
+        <td><span style="font-family:'JetBrains Mono',monospace; font-weight:600;">${e.cantidad}</span></td>
+        <td><span class="tipo-pill ${clsPill}">${esc(e.tipo_agua)}</span></td>
+        <td style="color:var(--text-sec); font-size:12px;">${esc(e.notas || '—')}</td>
+      </tr>`;
+  }).join('');
+
+  wrap.innerHTML = `
+    <table>
+      <thead>
+        <tr>
+          <th>Especie</th><th>Cantidad</th><th>Tipo de Agua</th><th>Notas</th>
+        </tr>
+      </thead>
+      <tbody>${filas}</tbody>
+    </table>`;
+}
+
+async function cargarMediciones() {
+  if (!db) return;
+
+  const { data, error } = await db
+    .from('mediciones')
+    .select('*')
+    .order('registrado_en', { ascending: false })
+    .limit(10);
+
+  if (error || !data || data.length === 0) {
+    document.getElementById('val-temp').innerHTML  = '—<span class="unit">°C</span>';
+    document.getElementById('val-ph').innerHTML    = '—<span class="unit">pH</span>';
+    document.getElementById('val-ultima').textContent = 'Sin datos';
+    document.getElementById('status-ultima').textContent = 'Registra tu primera medición';
+    return;
+  }
+
+  /* Última medición */
+  const ultima = data[0];
+  const temp   = parseFloat(ultima.temperatura);
+  const ph     = parseFloat(ultima.ph);
+
+  document.getElementById('val-temp').innerHTML =
+    temp.toFixed(1) + '<span class="unit">°C</span>';
+  document.getElementById('val-ph').innerHTML =
+    ph.toFixed(2) + '<span class="unit">pH</span>';
+
+  const fecha = new Date(ultima.registrado_en);
+  document.getElementById('val-ultima').textContent =
+    fecha.toLocaleDateString('es-MX', { day:'2-digit', month:'short' }) + ' ' +
+    fecha.toLocaleTimeString('es-MX', { hour:'2-digit', minute:'2-digit' });
+  document.getElementById('status-ultima').textContent = 'Datos actualizados';
+
+  /* Evaluar rangos */
+  evaluarTemp(temp);
+  evaluarPh(ph);
+  updateAlert(temp, ph);
+
+  /* Sparklines con historial (últimas 7, orden cronológico) */
+  const crono = [...data].reverse().slice(-7);
+  histTemp = crono.map(m => parseFloat(m.temperatura));
+  histPh   = crono.map(m => parseFloat(m.ph));
+  renderSparkline('spark-temp', histTemp, temp < 24 || temp > 27);
+  renderSparkline('spark-ph',   histPh,   ph < 6.8  || ph > 7.6);
+}
+
+/* ═══════════════════════════════════════════════
+   GUARDAR MEDICIÓN
+   ═══════════════════════════════════════════════ */
+async function guardarMedicion() {
+  if (!db) {
+    showFormMsg('err', 'Conecta Supabase primero.');
+    return;
+  }
+
+  const temp  = parseFloat(document.getElementById('input-temp').value);
+  const ph    = parseFloat(document.getElementById('input-ph').value);
+  const notas = document.getElementById('input-notas').value.trim();
+
+  const btn = document.getElementById('btn-submit');
+  btn.disabled = true;
+  btn.textContent = 'Guardando…';
+
+  const { error } = await db
+    .from('mediciones')
+    .insert({ temperatura: temp, ph: ph, notas: notas || null });
+
+  btn.disabled = false;
+  btn.textContent = 'Guardar Medición';
+
+  if (error) {
+    showFormMsg('err', 'Error al guardar: ' + error.message);
+    return;
+  }
+
+  showFormMsg('ok', '✓ Medición guardada correctamente');
+  document.getElementById('input-notas').value = '';
+
+  /* Recargar métricas inmediatamente */
+  await cargarMediciones();
+}
+
+/* ═══════════════════════════════════════════════
+   UI HELPERS
+   ═══════════════════════════════════════════════ */
+function esc(str) {
+  return String(str)
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function showFormMsg(tipo, texto) {
+  const el = document.getElementById('form-msg');
+  el.className = 'form-msg show ' + tipo;
+  document.getElementById('form-msg-text').textContent = texto;
+  if (tipo === 'ok') setTimeout(() => el.classList.remove('show'), 4000);
+}
+
+function renderSparkline(id, data, isWarn) {
+  const el = document.getElementById(id);
+  if (!el || data.length === 0) return;
+  const max = Math.max(...data);
+  el.innerHTML = data.map((v, i) => {
+    const h   = Math.max(4, Math.round((v / max) * 32));
+    const cls = i === data.length - 1
+      ? (isWarn ? 'spark-bar warn-bar' : 'spark-bar hi')
+      : 'spark-bar';
+    return `<div class="${cls}" style="height:${h}px"></div>`;
+  }).join('');
+}
+
+function evaluarTemp(val) {
+  const status = document.getElementById('status-temp');
+  if (val < 24 || val > 27) {
+    status.className = 'metric-status status-warn';
+    status.textContent = '⚠ Fuera del rango ideal (24–27 °C)';
+  } else {
+    status.className = 'metric-status status-ok';
+    status.textContent = '✓ Rango ideal (24–27 °C)';
+  }
+}
+
+function evaluarPh(val) {
+  const status = document.getElementById('status-ph');
+  if (val < 6.8 || val > 7.6) {
+    status.className = val < 6 || val > 8.5 ? 'metric-status status-bad' : 'metric-status status-warn';
+    status.textContent = '⚠ Fuera del rango ideal (6.8–7.6)';
+  } else {
+    status.className = 'metric-status status-ok';
+    status.textContent = '✓ Rango ideal (6.8–7.6)';
+  }
+}
+
+function updateAlert(temp, ph) {
+  const banner = document.getElementById('alert-banner');
+  const alerts = [];
+  if (temp < 24 || temp > 27) alerts.push(`Temperatura ${temp.toFixed(1)} °C`);
+  if (ph < 6.8  || ph > 7.6)  alerts.push(`pH ${ph.toFixed(2)}`);
+  if (alerts.length > 0) {
+    banner.classList.remove('hidden');
+    document.getElementById('alert-text').textContent =
+      '⚠ Parámetro fuera de rango: ' + alerts.join(' · ') + '. Revisa el acuario.';
+  } else {
+    banner.classList.add('hidden');
+  }
+}
+
+/* Sliders del formulario (preview local) */
+function updateTemp(v) {
+  document.getElementById('disp-temp').textContent = parseFloat(v).toFixed(1) + ' °C';
+}
+function updatePh(v) {
+  document.getElementById('disp-ph').textContent = parseFloat(v).toFixed(2);
+}
+
+function navClick(el) {
+  document.querySelectorAll('.nav-link').forEach(l => l.classList.remove('active'));
+  el.classList.add('active');
+}
+
+function scrollToForm() {
+  document.getElementById('form-panel').scrollIntoView({ behavior: 'smooth' });
+}
+
+/* ═══════════════════════════════════════════════
+   INIT
+   ═══════════════════════════════════════════════ */
+document.getElementById('fecha-actual').textContent =
+  new Date().toLocaleDateString('es-MX', { weekday:'long', year:'numeric', month:'long', day:'numeric' });
+
+const cfg = cargarConfig();
+if (cfg.url && cfg.key) {
+  document.getElementById('cfg-url').value = cfg.url;
+  document.getElementById('cfg-key').value = cfg.key;
+  /* Auto-conectar si ya hay credenciales guardadas */
+  (async () => {
+    try {
+      db = createClient(cfg.url, cfg.key);
+      const { error } = await db.from('mediciones').select('id').limit(1);
+      if (error) throw error;
+      setConexion(true);
+      document.getElementById('config-overlay').style.display = 'none';
+      cargarDatos();
+    } catch {
+      db = null;
+      setConexion(false);
+    }
+  })();
+} else {
+  setConexion(false);
+}
+</script>
+
+</body>
+</html>
